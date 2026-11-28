@@ -1,0 +1,29 @@
+muatie 7%
+putere_ruleta 10
+
+Rularea 1/20: 11626.63 km, 11 dube, 176 secunde
+Rularea 2/20: 11170.30 km, 10 dube, 147 secunde
+Rularea 3/20: 11111.34 km, 10 dube, 142 secunde
+Rularea 4/20: 11497.57 km, 11 dube, 145 secunde
+Rularea 5/20: 11109.79 km, 10 dube, 143 secunde
+Rularea 6/20: 11224.34 km, 11 dube, 219 secunde
+Rularea 7/20: 11842.97 km, 11 dube, 133 secunde
+Rularea 8/20: 11835.48 km, 11 dube, 91 secunde
+Rularea 9/20: 11613.83 km, 12 dube, 97 secunde
+Rularea 10/20: 12049.63 km, 12 dube, 100 secunde
+Rularea 11/20: 11651.33 km, 11 dube, 101 secunde
+Rularea 12/20: 11280.75 km, 11 dube, 102 secunde
+Rularea 13/20: 12004.34 km, 11 dube, 106 secunde
+Rularea 14/20: 11304.23 km, 11 dube, 124 secunde
+Rularea 15/20: 11526.78 km, 10 dube, 138 secunde
+Rularea 16/20: 11007.39 km, 11 dube, 135 secunde
+Rularea 17/20: 10700.46 km, 13 dube, 124 secunde
+Rularea 18/20: 11707.43 km, 10 dube, 139 secunde
+Rularea 19/20: 11161.22 km, 10 dube, 124 secunde
+Rularea 20/20: 10507.22 km, 10 dube, 116 secunde
+
+--- REZUMAT ---
+Cea mai bună: 10507.22 km
+Cea mai slabă: 12049.63 km
+Media: 11396.65 km
+Abaterea standard: 401.58 km

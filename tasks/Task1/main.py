@@ -21,7 +21,7 @@ fisier_distante = folder_proiect / "date" / "matrice_distante_km.csv"
 dimensiune_populatie = 100  # nr de indivizi per generatie
 nr_generatii = 1000
 probabilitate_mutatie = 0.07
-puterea_ruleta = 10
+puterea_ruleta = 20
 dim_lista_ruleta = 1000
 seed = 42
 
