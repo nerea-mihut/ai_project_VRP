@@ -6,34 +6,39 @@ from pathlib import Path
 # Parametrii problemei
 nr_clienti = 125
 nr_noduri = 126
+depozit = 0
 capacitate_kg = 1500
 
+folder_proiect = Path(__file__).resolve().parent
+fisier_clienti = folder_proiect / "date" / "clienti_selectati.csv"
+fisier_distante = folder_proiect / "date" / "matrice_distante_km.csv"
+
+
 # Parametrii algoritmului
-probabilitate_mutatie = 5
+
+dimensiune_populatie = 100  # nr de indivizi per generatie
 nr_generatii = 1000
-dim_populatie = 100  # nr de indivizi per generatie
+probabilitate_mutatie = 5
+puterea_ruleta = 1
+dim_lista_ruleta = 1000
+seed = 42
 
-# Căile către fișierele generate de environment.py
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "date"
-CLIENTS_FILE = DATA_DIR / "clienti_selectati.csv"
-MATRIX_FILE = DATA_DIR / "matrice_distante_km.csv"
+#citirea datelor 
+
+def citeste_cereri():
+    cereri = []
+    with open(fisier_clienti, encoding="utf-8-sig") as fisier:
+       for rand in csv.DictReader(fisier):
+            cereri.append(int(rand["cerere_kg"]))  
+    return cereri  #cereri[0] = 0 depozitului
+
+cereri = citeste_cereri()
+distante = np.loadtxt(fisier_distante, delimiter=",")
 
 
-def incarca_date():
-    cereri = {}
-    with CLIENTS_FILE.open("r", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            id_client = int(row["id"])
-            cereri[id_client] = int(row["cerere_kg"])
-
-    matrice_distante = np.loadtxt(MATRIX_FILE, delimiter=",")
-    return cereri, matrice_distante
-
+#populatia initiala
 
 def genereaza_individ():
-    # O permutare a clientilor de la 1 la 125
     individ = list(range(1, nr_clienti + 1))
     random.shuffle(individ)
     return individ
@@ -41,123 +46,193 @@ def genereaza_individ():
 
 def genereaza_populatie_initiala():
     populatie = []
-    for _ in range(dim_populatie):
+    for _ in range(dimensiune_populatie):
         populatie.append(genereaza_individ())
     return populatie
 
 
-def decodifica_rute(individ, cereri):
+#impartire in rute (split)
+#unde taie dubele lista? Bucla start spune unde incepe un tir nou
+#bucla sfarsit spune cati clienti la rand ia tirul acela, cat timp incap in 1500 kg
+# cand nu mai incap, break opreste extinderea
+
+def imparte_in_rute(individ):
+   #primeste ordinea clientilor si intoarce (rute, distanta_totala)
+    n = len(individ)
+    distanta_minima = [float("inf")] * (n + 1)
+    distanta_minima[0] = 0
+    taietura = [0] * (n + 1)
+
+    for start in range(n):
+        incarcatura = 0
+        distanta_dus = 0
+        ultimul = depozit
+
+        for sfarsit in range(start, n):
+            client = individ[sfarsit]
+            incarcatura += cereri[client]
+            if incarcatura > capacitate_kg:
+                break
+
+            # drumul spre client, de la ultimul punct vizitat (la inceput: depozitul)
+            distanta_dus += distante[ultimul][client] #se reseteaza la 0 la fiecare start pt ca incepe un tir nou care pleaca din depozit
+            ultimul = client
+
+            # ruta completa: drumul de pana aici + intoarcerea la depozit
+            distanta_ruta = distanta_dus + distante[client][depozit] #distanta dus + intoracerea inapoi la depozit
+
+            if distanta_minima[start] + distanta_ruta < distanta_minima[sfarsit + 1]:
+                distanta_minima[sfarsit + 1] = distanta_minima[start] + distanta_ruta
+                taietura[sfarsit + 1] = start
+
+    # reconstruim rutele mergand de la coada spre început
     rute = []
-    ruta_curenta = []
-    incarcare_curenta = 0
+    sfarsit = n
+    while sfarsit > 0:
+        start = taietura[sfarsit]
+        rute.append(individ[start:sfarsit])
+        sfarsit = start
+    rute.reverse()
 
-    for client in individ:
-        cerere = cereri[client]
-        if incarcare_curenta + cerere <= capacitate_kg:
-            ruta_curenta.append(client)
-            incarcare_curenta += cerere
-        else:
-            rute.append(ruta_curenta)
-            ruta_curenta = [client]
-            incarcare_curenta = cerere
-
-    if ruta_curenta:
-        rute.append(ruta_curenta)
-
-    return rute
-
-
-def fitness(individ, cereri, matrice_distante):
-    rute = decodifica_rute(individ, cereri)
-    distanta_totala = 0
-
-    for ruta in rute:
-        primul_client = ruta[0]
-        distanta_totala = distanta_totala + matrice_distante[0][primul_client]  # De la depozit la primul client
-        for i in range(len(ruta) - 1):
-            client_curent = ruta[i]
-            client_urmator = ruta[i + 1]
-            distanta_totala = distanta_totala + matrice_distante[client_curent][client_urmator]  # De la client la client
-        ultimul_client = ruta[-1]
-        distanta_totala = distanta_totala + matrice_distante[ultimul_client][0]  # De la ultimul client înapoi la depozit
+    return rute, distanta_minima[n]
+    
+def calculeaza_fittness(individ):
+    rute, distanta_totala = imparte_in_rute(individ)
     return distanta_totala
 
 
-def selectie_ruleta(populatie, scoruri):
-    calitati = [1 / scor for scor in scoruri]
-    suma_calitati = sum(calitati)
-    parinti = []
+#selectia
 
-    for _ in range(2):
-        prag = random.uniform(0, suma_calitati)
-        acumulator = 0
-        for i in range(len(populatie)):
-            acumulator = acumulator + calitati[i]
-            if acumulator >= prag:
-                parinti.append(populatie[i])
-                break
-    return parinti
+def ruleta (populatie, fitnessuri):
+    #distanta mica => scor mare
+    scoruri = []
+    for fitness in fitnessuri:
+        scoruri.append(1/ fitness ** puterea_ruleta)
 
+    total = sum(scoruri)
 
-def recombinare(parinti):
-    p1, p2 = parinti
-    lungime = len(p1)
+    #fiecare individ apare in lista proprotional procentului lui
 
-    a, b = sorted(random.sample(range(lungime), 2))
-    segment_p1 = p1[a:b]
-    rest_p2 = [client for client in p2 if client not in segment_p1]
-    c1 = rest_p2[:a] + segment_p1 + rest_p2[a:]
+    lista = []
 
-    segment_p2 = p2[a:b]
-    rest_p1 = [client for client in p1 if client not in segment_p2]
-    c2 = rest_p1[:a] + segment_p2 + rest_p1[a:]
-    return c1, c2
+    for individ, scor in zip(populatie, scoruri):
+        procent = scor / total
+        aparitii = max(1, round(procent* dim_lista_ruleta))
+
+        for _ in range(aparitii):
+            lista.append(individ)
+    
+    return lista
 
 
-def mutatie(generatie_noua):
-    for individ in generatie_noua:
-        if random.randint(1, 100) <= probabilitate_mutatie:
-            idx1, idx2 = random.sample(range(len(individ)), 2)
-            # Interschimbăm cei doi clienți
-            individ[idx1], individ[idx2] = individ[idx2], individ[idx1]
-    return generatie_noua
+#crossover
+
+def crossover(parinte1, parinte2):
+    n = len(parinte1)
+    stanga, dreapta = sorted(random.sample(range(n), 2))
+
+    copil = [None] * n
+    copil[stanga:dreapta] = parinte1[stanga:dreapta]
+
+    #clientii din p2 care nu sunt deja in copil
+
+    ramasi = []
+    for client in parinte2:
+        if client not in parinte1[stanga:dreapta]:
+            ramasi.append(client)
+
+    index = 0
+    for pozitie in range(n):
+        if copil[pozitie] is None:
+            copil[pozitie] = ramasi[index]
+            index += 1
+
+    return copil 
 
 
-# --- EXECUTIA ALGORITMULUI GENETIC ---
-cereri, matrice_distante = incarca_date()
-populatie = genereaza_populatie_initiala()
+#mutatie
 
-for gen in range(nr_generatii):
-    # Calculăm fitness-ul (distanța în km) pentru fiecare individ din generația curentă
-    scoruri = [fitness(ind, cereri, matrice_distante) for ind in populatie]
+def mutatie(individ):
+    if random.random() < probabilitate_mutatie:
+        i, j = random.sample(range(len(individ)), 2)
+        individ[i], individ[j] = individ[j], individ[i]
+    return individ
 
-    print(f"Generatia {gen:3d} | Cel mai bun: {min(scoruri):.2f} km | Medie: {sum(scoruri) / len(scoruri):.2f} km")
 
-    # Creăm noua generație prin selecție și recombinare
-    generatie_noua = []
-    for _ in range(dim_populatie // 2):
-        parinti = selectie_ruleta(populatie, scoruri)
-        c1, c2 = recombinare(parinti)
-        generatie_noua.extend([c1, c2])
+def calculeaza_incarcatura(ruta):
+    incarcatura = 0
+    for client in ruta:
+        incarcatura += cereri[client]
+    return incarcatura
 
-    # Aplicăm mutația
-    generatie_noua = mutatie(generatie_noua)
 
-    # Supraviețuirea (păstrăm cei mai buni 100 de indivizi din părinți + copii)
-    populatie.extend(generatie_noua)
-    populatie = sorted(populatie, key=lambda ind: fitness(ind, cereri, matrice_distante))
-    populatie = populatie[:dim_populatie]
+def verifica_solutia(rute):
+    toti_clientii = []
+    for ruta in rute:
+        toti_clientii.extend(ruta)
+    assert sorted(toti_clientii) == list(range(1, nr_clienti + 1)), "clienți lipsa sau dubluri"
 
-# --- AFISAREA SOLUTIEI FINALE ---
-cel_mai_bun = populatie[0]
-distanta_finala = fitness(cel_mai_bun, cereri, matrice_distante)
-rute_finale = decodifica_rute(cel_mai_bun, cereri)
+    for ruta in rute:
+        incarcatura = calculeaza_incarcatura(ruta)
+        assert incarcatura <= capacitate_kg, f"capacitate depasita: {incarcatura} kg"
 
-print("\n" + "=" * 60)
-print(f"SOLUTIA OPTIMA DUPA {nr_generatii} GENERATII:")
-print(f"Distanta totala minima: {distanta_finala:.2f} km | Dube folosite: {len(rute_finale)}")
-print("=" * 60)
 
-for nr_duba, ruta in enumerate(rute_finale, start=1):
-    greutate = sum(cereri[c] for c in ruta)
-    print(f"Duba {nr_duba:2d} ({greutate:4d}/{capacitate_kg} kg): {[0] + ruta + [0]}")
+
+# GA
+
+def ruleaza_algoritm():
+    populatie = genereaza_populatie_initiala()
+    cel_mai_bun_individ = None
+    cel_mai_bun_fitness = float("inf")
+
+    for generatie in range(nr_generatii):
+        fitnessuri = []
+        for individ in populatie:
+            fitnessuri.append(calculeaza_fittness(individ))
+
+        # pastram cel mai bun individ gasit vreodata
+        index_bun = fitnessuri.index(min(fitnessuri))
+        if fitnessuri[index_bun] < cel_mai_bun_fitness:
+            cel_mai_bun_fitness = fitnessuri[index_bun]
+            cel_mai_bun_individ = populatie[index_bun].copy()
+
+        if generatie % 50 == 0:
+            print(f"Generația {generatie}: {cel_mai_bun_fitness:.2f} km")
+
+        lista_ruleta = ruleta(populatie, fitnessuri)
+
+        # generatia noua incepe cu cel mai bun individ
+        populatie_noua = [cel_mai_bun_individ.copy()]
+
+        while len(populatie_noua) < dimensiune_populatie:
+            parinte1, parinte2 = random.sample(lista_ruleta, 2)
+
+            copil1 = mutatie(crossover(parinte1, parinte2))
+            copil2 = mutatie(crossover(parinte2, parinte1))
+
+            populatie_noua.append(copil1)
+            if len(populatie_noua) < dimensiune_populatie:
+                populatie_noua.append(copil2)
+
+        populatie = populatie_noua
+
+    return cel_mai_bun_individ
+
+
+
+# program principal
+
+def main():
+    random.seed(seed)
+
+    cel_mai_bun = ruleaza_algoritm()
+    rute, distanta_totala = imparte_in_rute(cel_mai_bun)
+    verifica_solutia(rute)
+
+    print(f"\nDistanță totală: {distanta_totala:.2f} km")
+    print(f"Număr de dube: {len(rute)}")
+    for numar, ruta in enumerate(rute, start=1):
+        print(f"Dubă {numar}: {calculeaza_incarcatura(ruta)} kg -> {ruta}")
+
+
+main()
