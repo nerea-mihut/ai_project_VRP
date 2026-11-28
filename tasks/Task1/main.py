@@ -2,8 +2,10 @@ import csv
 import random
 import numpy as np
 from pathlib import Path
+import time
 
 # Parametrii problemei
+nr_rulari = 20
 nr_clienti = 125
 nr_noduri = 126
 depozit = 0
@@ -18,8 +20,8 @@ fisier_distante = folder_proiect / "date" / "matrice_distante_km.csv"
 
 dimensiune_populatie = 100  # nr de indivizi per generatie
 nr_generatii = 1000
-probabilitate_mutatie = 5
-puterea_ruleta = 1
+probabilitate_mutatie = 0.07
+puterea_ruleta = 10
 dim_lista_ruleta = 1000
 seed = 42
 
@@ -105,9 +107,11 @@ def calculeaza_fittness(individ):
 
 def ruleta (populatie, fitnessuri):
     #distanta mica => scor mare
+    medie = sum(fitnessuri) / len(fitnessuri)
+
     scoruri = []
     for fitness in fitnessuri:
-        scoruri.append(1/ fitness ** puterea_ruleta)
+        scoruri.append((fitness / medie) ** (-puterea_ruleta))
 
     total = sum(scoruri)
 
@@ -154,8 +158,8 @@ def crossover(parinte1, parinte2):
 
 def mutatie(individ):
     if random.random() < probabilitate_mutatie:
-        i, j = random.sample(range(len(individ)), 2)
-        individ[i], individ[j] = individ[j], individ[i]
+        i, j = sorted(random.sample(range(len(individ)), 2))
+        individ[i:j + 1] = reversed(individ[i:j + 1])
     return individ
 
 
@@ -180,10 +184,13 @@ def verifica_solutia(rute):
 
 # GA
 
-def ruleaza_algoritm():
+def ruleaza_algoritm(afiseaza_progres=True):
     populatie = genereaza_populatie_initiala()
     cel_mai_bun_individ = None
     cel_mai_bun_fitness = float("inf")
+
+    istoric_bun = []
+    istoric_medie = []
 
     for generatie in range(nr_generatii):
         fitnessuri = []
@@ -196,7 +203,10 @@ def ruleaza_algoritm():
             cel_mai_bun_fitness = fitnessuri[index_bun]
             cel_mai_bun_individ = populatie[index_bun].copy()
 
-        if generatie % 50 == 0:
+        istoric_bun.append(cel_mai_bun_fitness)
+        istoric_medie.append(sum(fitnessuri) / len(fitnessuri))
+
+        if afiseaza_progres and generatie % 50 == 0:
             print(f"Generația {generatie}: {cel_mai_bun_fitness:.2f} km")
 
         lista_ruleta = ruleta(populatie, fitnessuri)
@@ -216,16 +226,93 @@ def ruleaza_algoritm():
 
         populatie = populatie_noua
 
-    return cel_mai_bun_individ
+    return cel_mai_bun_individ, istoric_bun, istoric_medie
+
+# experiment: ruleaza algoritmul de mai multe ori si salveaza rezultatele
 
 
+def ruleaza_experiment():
+    folder_rezultate = folder_proiect / "rezultate"
+    folder_rezultate.mkdir(exist_ok=True)
 
-# program principal
+    nume = f"putere{puterea_ruleta}_mutatie{probabilitate_mutatie}"
+    fisier_rulari = folder_rezultate / f"rulari_{nume}.csv"
+    fisier_istoric = folder_rezultate / f"istoric_{nume}.csv"
+    fisier_solutie = folder_rezultate / f"cea_mai_buna_solutie_{nume}.txt"
+
+    distante_finale = []
+    cea_mai_buna_distanta = float("inf")
+    cele_mai_bune_rute = None
+
+    with open(fisier_rulari, "w", newline="", encoding="utf-8") as f_rulari, \
+         open(fisier_istoric, "w", newline="", encoding="utf-8") as f_istoric:
+
+        scriitor_rulari = csv.writer(f_rulari)
+        scriitor_istoric = csv.writer(f_istoric)
+
+        scriitor_rulari.writerow([
+            "rulare", "seed", "distanta_km", "nr_dube", "timp_secunde",
+            "puterea_ruleta", "probabilitate_mutatie",
+            "nr_generatii", "dimensiune_populatie",
+        ])
+        scriitor_istoric.writerow([
+            "rulare", "generatie", "cel_mai_bun_km", "medie_populatie_km",
+        ])
+
+        for rulare in range(1, nr_rulari + 1):
+            seed_rulare = seed + rulare
+            random.seed(seed_rulare)
+
+            start_timp = time.time()
+            cel_mai_bun, istoric_bun, istoric_medie = ruleaza_algoritm(afiseaza_progres=False)
+            timp = time.time() - start_timp
+
+            rute, distanta_totala = imparte_in_rute(cel_mai_bun)
+            verifica_solutia(rute)
+
+            scriitor_rulari.writerow([
+                rulare, seed_rulare, round(distanta_totala, 2), len(rute), round(timp, 1),
+                puterea_ruleta, probabilitate_mutatie,
+                nr_generatii, dimensiune_populatie,
+            ])
+            for generatie in range(nr_generatii):
+                scriitor_istoric.writerow([
+                    rulare, generatie,
+                    round(istoric_bun[generatie], 2),
+                    round(istoric_medie[generatie], 2),
+                ])
+
+            # scriem pe disc dupa fiecare rulare, ca sa nu pierdem nimic daca opresti programul
+            f_rulari.flush()
+            f_istoric.flush()
+
+            distante_finale.append(distanta_totala)
+            if distanta_totala < cea_mai_buna_distanta:
+                cea_mai_buna_distanta = distanta_totala
+                cele_mai_bune_rute = rute
+
+            print(f"Rularea {rulare}/{nr_rulari}: {distanta_totala:.2f} km, {len(rute)} dube, {timp:.0f} secunde")
+
+    with open(fisier_solutie, "w", encoding="utf-8") as fisier:
+        fisier.write(f"Distanță totală: {cea_mai_buna_distanta:.2f} km\n")
+        fisier.write(f"Număr de dube: {len(cele_mai_bune_rute)}\n")
+        for numar, ruta in enumerate(cele_mai_bune_rute, start=1):
+            fisier.write(f"Dubă {numar}: {calculeaza_incarcatura(ruta)} kg -> {ruta}\n")
+
+    print("\n--- REZUMAT ---")
+    print(f"Cea mai bună: {min(distante_finale):.2f} km")
+    print(f"Cea mai slabă: {max(distante_finale):.2f} km")
+    print(f"Media: {np.mean(distante_finale):.2f} km")
+    print(f"Abaterea standard: {np.std(distante_finale):.2f} km")
+    print(f"Fișiere salvate în: {folder_rezultate}")
+
+    # program principal
+
 
 def main():
     random.seed(seed)
 
-    cel_mai_bun = ruleaza_algoritm()
+    cel_mai_bun, istoric_bun, istoric_medie = ruleaza_algoritm()
     rute, distanta_totala = imparte_in_rute(cel_mai_bun)
     verifica_solutia(rute)
 
@@ -235,4 +322,5 @@ def main():
         print(f"Dubă {numar}: {calculeaza_incarcatura(ruta)} kg -> {ruta}")
 
 
-main()
+ruleaza_experiment()   # 20 de rulari + salvare
+# main()               # o singura rulare, cu afisarea rutelor

@@ -1,0 +1,6 @@
+rulare,seed,distanta_km,nr_dube,timp_secunde,puterea_ruleta,probabilitate_mutatie,nr_generatii,dimensiune_populatie
+1,43,11626.63,11,177.8,10,0.07,1000,100
+2,44,11170.3,10,143.7,10,0.07,1000,100
+3,45,11111.34,10,142.8,10,0.07,1000,100
+4,46,11497.57,11,143.9,10,0.07,1000,100
+5,47,11109.79,10,141.2,10,0.07,1000,100
